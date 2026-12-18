@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>拉密 Rummikub - 經典數字麻將桌遊</title>
+    <!-- 引入 Tailwind CSS 以建立響應式介面架構 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 字體：Noto Sans TC 與 Fredoka 圓潤數字字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* 自訂樣式與桌面質感設計 */
+        :root {
+            --felt-green: #145338;
+            --felt-dark: #0b3321;
+            --wood-light: #a46738;
+            --wood-dark: #5c3416;
+            --tile-bg: #fdfbf4;
+            --tile-shadow: #c7bfa8;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle at center, var(--felt-green) 0%, var(--felt-dark) 100%);
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* 經典桌布細微紋理效果 */
+        .felt-texture {
+            background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
+            background-size: 16px 16px;
+        }
+
+        /* 木紋牌架 (Rack) 質感 */
+        .wooden-rack {
+            background: linear-gradient(180deg, #8b5329 0%, #6d3e1b 45%, #4e2a10 100%);
+            border-top: 3px solid #b87a48;
+            border-bottom: 5px solid #361c09;
+            box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.15);
+            position: relative;
+        }
+
+        /* 牌架凹槽線條 */
+        .rack-slot-line {
+            background: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.08) 100%);
+            height: 6px;
+            border-radius: 3px;
+        }
+
+        /* 拉密牌實體立體設計 */
+        .rummi-tile {
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(145deg, #ffffff 0%, #f5f0e1 100%);
+            border: 1px solid #e2dac3;
+            border-radius: 8px;
+            box-shadow: 
+                0 3px 0 #c9bfa6,
+                0 4px 6px rgba(0, 0, 0, 0.35),
+                inset 0 1px 1px rgba(255, 255, 255, 0.9);
+            transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s ease, border-color 0.15s ease;
+            cursor: pointer;
+            position: relative;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .rummi-tile:hover {
+            transform: translateY(-3px);
+            box-shadow: 
+                0 5px 0 #c9bfa6,
+                0 7px 10px rgba(0, 0, 0, 0.45),
+                inset 0 1px 1px rgba(255, 255, 255, 1);
+        }
+
+        /* 牌面被選中狀態 */
+        .rummi-tile.selected {
+            transform: translateY(-10px) scale(1.04);
+            border: 2px solid #f59e0b;
+            box-shadow: 
+                0 6px 0 #d97706,
+                0 10px 16px rgba(245, 158, 11, 0.5);
+            z-index: 20;
+        }
+
+        /* 本回合剛從手牌打出的牌標記 */
+        .rummi-tile.from-hand-badge::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #10b981;
+            box-shadow: 0 0 4px #10b981;
+        }
+
+        /* AI 最新出牌高亮動畫 */
+        @keyframes aiHighlight {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.8); transform: scale(1.08); }
+            70% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); transform: scale(1); }
+            100% { box-shadow: 0 3px 0 #c9bfa6, 0 4px 6px rgba(0, 0, 0, 0.35); }
+        }
+        .ai-new-tile {
+            animation: aiHighlight 1.2s ease-out;
+            border: 2px solid #38bdf8;
+        }
+
+        /* 牌面顏色定義（高對比經典四色） */
+        .tile-red { color: #dc2626; }
+        .tile-blue { color: #1d4ed8; }
+        .tile-orange { color: #d97706; }
+        .tile-black { color: #1e293b; }
+
+        /* 牌面中央凹陷圓圈質感 */
+        .tile-pit {
+            width: 76%;
+            height: 62%;
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 65%, rgba(255,255,255,0.8) 0%, rgba(226, 218, 195, 0.35) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
+        }
+
+        /* 牌組容器 (Meld Group) */
+        .meld-box {
+            background: rgba(11, 38, 26, 0.55);
+            border: 1.5px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            padding: 6px 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.2s ease;
+            min-height: 68px;
+            box-shadow: inset 0 2px 6px rgba(0,0,0,0.25);
+        }
+
+        .meld-box.valid-meld {
+            border-color: rgba(52, 211, 153, 0.45);
+        }
+
+        .meld-box.invalid-meld {
+            border-color: #ef4444;
+            background: rgba(127, 29, 29, 0.45);
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.35);
+        }
+
+        .meld-box.drag-over {
+            border-color: #fbbf24;
+            background: rgba(245, 158, 11, 0.25);
+            transform: scale(1.02);
+        }
+
+        /* 新牌組放置區 */
+        .new-meld-dropzone {
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            border-radius: 12px;
+            transition: all 0.2s ease;
+        }
+        .new-meld-dropzone:hover, .new-meld-dropzone.drag-over {
+            border-color: #fbbf24;
+            background: rgba(251, 191, 36, 0.15);
+            color: #fef3c7;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+    </style>
+</head>
+<body class="felt-texture min-h-screen flex flex-col justify-between">
+
+    <!-- ==================== 頂部導覽與玩家資訊列 ==================== -->
+    <header class="bg-black/40 backdrop-blur-md border-b border-white/10 px-3 py-2 sm:px-6 flex flex-wrap items-center justify-between gap-2 z-30">
+        <!-- 品牌標題與牌庫計數 -->
+        <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg font-black text-slate-900 text-xl">
+                    R
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg tracking-wide text-amber-300 leading-tight">拉密 RUMMIKUB</h1>
+                    <p class="text-[11px] text-emerald-200/80">經典數字麻將</p>
+                </div>
+            </div>
+
+            <!-- 牌庫剩餘張數徽章 -->
+            <div class="bg-emerald-950/90 border border-emerald-500/30 rounded-lg px-2.5 py-1 flex items-center gap-1.5 shadow-inner" title="牌庫剩餘牌數">
+                <span class="text-xs text-emerald-300">牌庫</span>
+                <span id="deck-count" class="font-bold text-sm sm:text-base text-white">50</span>
+                <span class="text-xs text-emerald-400">張</span>
+            </div>
+        </div>
+
+        <!-- 對手狀態列 (AI Players) -->
+        <div id="opponents-bar" class="flex items-center gap-2 sm:gap-3 overflow-x-auto max-w-full py-0.5">
+            <!-- 由 JS 動態渲染電腦玩家卡片 -->
+        </div>
+
+        <!-- 工具按鈕群 (新局設定、規則說明、音效開關) -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <button onclick="openSetupModal()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition flex items-center gap-1 border border-white/10" title="重新設定對手人數並開新局">
+                <span>⚙️</span><span class="hidden sm:inline">新局</span>
+            </button>
+            <button onclick="toggleRulesModal(true)" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition flex items-center gap-1 border border-white/10" title="查看遊戲規則">
+                <span>📖</span><span class="hidden sm:inline">規則</span>
+            </button>
+            <button id="sound-toggle-btn" onclick="toggleSound()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition flex items-center gap-1 border border-white/10" title="切換音效">
+                <span id="sound-icon">🔊</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== 系統訊息與回合狀態橫幅 ==================== -->
+    <div id="status-banner" class="bg-emerald-950/75 border-b border-white/10 px-4 py-1.5 flex items-center justify-between text-xs sm:text-sm">
+        <div class="flex items-center gap-2 overflow-hidden">
+            <span id="turn-indicator-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+            <span id="status-message" class="font-medium text-amber-100 truncate">輪到你的回合！請出牌（需 ≥ 30 分破冰）或抽一張牌。</span>
+        </div>
+        <div id="turn-points-preview" class="hidden shrink-0 ml-2 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold text-xs">
+            本回合打出: <span id="current-meld-score">0</span> 分
+        </div>
+    </div>
+
+    <!-- ==================== 中央桌面出牌區 (Table Board) ==================== -->
+    <main id="table-area" class="flex-1 p-3 sm:p-5 overflow-y-auto flex flex-col gap-3 relative" ondragover="handleTableDragOver(event)" ondrop="handleTableDrop(event)">
+        <!-- 桌面提示浮水印（當桌面無牌時顯示） -->
+        <div id="empty-table-hint" class="m-auto text-center pointer-events-none opacity-60 p-6">
+            <div class="text-4xl mb-2">🀄</div>
+            <p class="text-base sm:text-lg font-bold text-emerald-100">桌面目前空無一牌</p>
+            <p class="text-xs sm:text-sm text-emerald-200/80 mt-1">選取手牌中的「群組 (777)」或「順子 (789)」，點擊「打出新牌組」或直接拖曳到此處</p>
+        </div>
+
+        <!-- 桌面牌組網格容器 -->
+        <div id="table-melds-container" class="flex flex-wrap items-start content-start gap-3 sm:gap-4 pb-6">
+            <!-- 由 JS 動態渲染桌面所有牌組 -->
+        </div>
+
+        <!-- 快速建立新牌組放置區 (當玩家選取手牌或桌面牌時更明顯) -->
+        <div id="new-meld-zone" onclick="playSelectedToNewMeld()" ondragover="handleNewZoneDragOver(event)" ondragleave="handleNewZoneDragLeave(event)" ondrop="handleNewZoneDrop(event)"
+             class="new-meld-dropzone mt-auto py-3 px-4 text-center cursor-pointer flex items-center justify-center gap-2 text-xs sm:text-sm text-emerald-200/80">
+            <span>➕</span>
+            <span>點擊此處將已選取的牌組成「新牌組」，或將牌拖曳至此</span>
+        </div>
+    </main>
+
+    <!-- ==================== 底部玩家操作區與木紋牌架 ==================== -->
+    <footer class="wooden-rack pt-2 pb-3 px-3 sm:px-6 z-20">
+        <!-- 玩家狀態與控制按鈕列 -->
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 mb-2">
+            <!-- 左側：玩家破冰狀態與手牌數 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="flex items-center gap-1.5 bg-black/40 px-3 py-1 rounded-full border border-white/15">
+                    <span class="text-sm">👤</span>
+                    <span class="font-bold text-xs sm:text-sm text-white">你</span>
+                    <span id="player-hand-count" class="bg-amber-500 text-slate-950 font-black text-xs px-1.5 py-0.5 rounded-full">14</span>
+                </div>
+                <div id="player-ice-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-950/90 text-rose-300 border border-rose-500/40 flex items-center gap-1">
+                    <span>❄️ 尚未破冰 (需 ≥ 30 分)</span>
+                </div>
+            </div>
+
+            <!-- 右側：操作按鈕群 -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- 手牌整理按鈕 -->
+                <button onclick="sortPlayerHand('number')" class="px-2.5 py-1.5 rounded-lg bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-500/30 text-xs font-bold transition shadow active:scale-95" title="依相同數字整理 (群組)">
+                    777 依數字
+                </button>
+                <button onclick="sortPlayerHand('color')" class="px-2.5 py-1.5 rounded-lg bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-500/30 text-xs font-bold transition shadow active:scale-95" title="依顏色與連續數字整理 (順子)">
+                    789 依順子
+                </button>
+
+                <div class="h-5 w-px bg-white/20 mx-0.5 hidden sm:block"></div>
+
+                <!-- 選取操作輔助按鈕 -->
+                <button id="btn-play-selected" onclick="playSelectedToNewMeld()" disabled class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm font-bold transition shadow-md active:scale-95">
+                    打出選取 (<span id="selected-count">0</span>)
+                </button>
+
+                <!-- 收回桌面本回合打出的牌 / 重設本回合 -->
+                <button id="btn-reset-turn" onclick="resetCurrentTurn()" disabled class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm font-bold transition shadow-md active:scale-95" title="將桌面與手牌還原至本回合開始前的狀態">
+                    ↩️ 重設本回合
+                </button>
+
+                <!-- 抽牌並結束回合 -->
+                <button id="btn-draw-tile" onclick="playerDrawTile()" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:pointer-events-none text-slate-950 text-xs sm:text-sm font-black transition shadow-md active:scale-95">
+                    🎴 抽一張牌
+                </button>
+
+                <!-- 確認出牌並結束回合 -->
+                <button id="btn-end-turn" onclick="playerEndTurn()" disabled class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none text-slate-950 text-xs sm:text-sm font-black transition shadow-lg active:scale-95">
+                    ✅ 確認出牌
+                </button>
+            </div>
+        </div>
+
+        <!-- 玩家木紋牌架手牌區 -->
+        <div class="max-w-6xl mx-auto bg-black/25 rounded-xl p-2 sm:p-3 border border-black/30 shadow-inner"
+             ondragover="handleRackDragOver(event)" ondrop="handleRackDrop(event)">
+            <div id="player-hand-container" class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[76px] sm:min-h-[86px]">
+                <!-- 由 JS 動態渲染玩家手牌 -->
+            </div>
+            <div class="rack-slot-line mt-2"></div>
+        </div>
+    </footer>
+
+    <!-- ==================== 提示訊息 Toast 浮動視窗 ==================== -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-11/12 max-w-md"></div>
+
+    <!-- ==================== 遊戲設定 / 開新局視窗 ==================== -->
+    <div id="setup-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg font-black text-slate-950 text-3xl mx-auto mb-3">
+                R
+            </div>
+            <h2 class="text-2xl font-black text-amber-300 mb-1">拉密 Rummikub</h2>
+            <p class="text-sm text-slate-300 mb-6">選擇電腦 AI 對手人數，開始一場腦力激盪的數字對決！</p>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">選擇對戰人數</label>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <button onclick="selectAiCount(1)" id="ai-opt-1" class="ai-count-btn py-3 px-2 rounded-xl border-2 border-slate-700 bg-slate-800/80 hover:border-amber-400 transition flex flex-col items-center">
+                        <span class="text-lg font-black text-white">2 人局</span>
+                        <span class="text-xs text-slate-400">1 位電腦</span>
+                    </button>
+                    <button onclick="selectAiCount(2)" id="ai-opt-2" class="ai-count-btn py-3 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 transition flex flex-col items-center">
+                        <span class="text-lg font-black text-amber-300">3 人局</span>
+                        <span class="text-xs text-amber-200/80">2 位電腦</span>
+                    </button>
+                    <button onclick="selectAiCount(3)" id="ai-opt-3" class="ai-count-btn py-3 px-2 rounded-xl border-2 border-slate-700 bg-slate-800/80 hover:border-amber-400 transition flex flex-col items-center">
+                        <span class="text-lg font-black text-white">4 人局</span>
+                        <span class="text-xs text-slate-400">3 位電腦</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btn-cancel-setup" onclick="closeSetupModal()" class="hidden flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-slate-200 transition">
+                    取消
+                </button>
+                <button onclick="startNewGame()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 font-black text-slate-950 text-base shadow-lg transition transform active:scale-95">
+                    開始遊戲
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 規則說明視窗 ==================== -->
+    <div id="rules-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+            <div class="p-5 border-b border-white/10 flex items-center justify-between">
+                <h2 class="text-xl font-black text-amber-300 flex items-center gap-2">
+                    <span>📖</span> 拉密 (Rummikub) 遊戲規則與操作指南
+                </h2>
+                <button onclick="toggleRulesModal(false)" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-200 leading-relaxed">
+                <section>
+                    <h3 class="font-bold text-amber-400 text-base mb-1">1. 牌組與目標</h3>
+                    <p>共有 <strong>106 張牌</strong>，包含紅、藍、橘、黑 4 種顏色（數字 1～13 各兩副，共 104 張）與 <strong>2 張百搭牌 (Joker)</strong>。每位玩家起始發 14 張牌，最先將手牌全部打完者獲勝！</p>
+                </section>
+                <section>
+                    <h3 class="font-bold text-amber-400 text-base mb-1">2. 合法牌組（至少 3 張）</h3>
+                    <ul class="list-disc pl-5 space-y-1 text-slate-300">
+                        <li><strong class="text-white">群組 (Group)</strong>：3 或 4 張<strong>數字相同、顏色互異</strong>的牌（例如：<span class="text-red-400 font-bold">紅7</span>、<span class="text-blue-400 font-bold">藍7</span>、<span class="text-amber-400 font-bold">橘7</span>）。</li>
+                        <li><strong class="text-white">順子 (Run)</strong>：3 張或以上<strong>顏色相同、數字連續</strong>的牌（例如：<span class="text-blue-400 font-bold">藍4、藍5、藍6、藍7</span>）。注意：1 不可接在 13 後面。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3 class="font-bold text-amber-400 text-base mb-1">3. 破冰規則 (Initial Meld ≥ 30 分)</h3>
+                    <p>每位玩家首次出牌時，必須<strong>僅使用自己的手牌</strong>（不可動用桌面上的牌）組成一組或多組合法牌組，且這些牌的<strong>數字總和必須 ≥ 30 分</strong>（百搭牌依其替代的數字計分）。破冰成功後，之後的回合即可自由拆解並重組桌面上的所有牌！</p>
+                </section>
+                <section>
+                    <h3 class="font-bold text-amber-400 text-base mb-1">4. 百搭牌 (Joker) 與桌面重組</h3>
+                    <p>百搭牌可代替任何顏色與數字。破冰後，若桌面上有百搭牌，你可以用手中對應的實體牌將它替換出來，但該百搭牌<strong>必須在當回合立刻用於桌面上的有效牌組中</strong>（不可收回手牌）。</p>
+                </section>
+                <section>
+                    <h3 class="font-bold text-amber-400 text-base mb-1">5. 網頁操作方式</h3>
+                    <ul class="list-disc pl-5 space-y-1 text-slate-300">
+                        <li><strong>點擊操作</strong>：點擊手牌或桌面牌進行多選，再點擊「打出選取」建立新牌組，或直接點擊桌面上的現有牌組將牌加入。</li>
+                        <li><strong>拖曳操作</strong>：直接用滑鼠將牌拖曳到桌面空白處建立新牌組，或拖入現有牌組、拖回牌架。</li>
+                        <li><strong>大膽嘗試</strong>：隨時可按「↩️ 重設本回合」一鍵還原至回合開始前的狀態！</li>
+                    </ul>
+                </section>
+            </div>
+            <div class="p-4 border-t border-white/10 text-right">
+                <button onclick="toggleRulesModal(false)" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">我知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 遊戲結算排行榜視窗 ==================== -->
+    <div id="gameover-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-amber-400/60 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="text-center mb-5">
+                <div id="winner-trophy" class="text-5xl mb-2">🏆</div>
+                <h2 id="winner-title" class="text-2xl font-black text-amber-300">恭喜你獲得勝利！</h2>
+                <p id="winner-subtitle" class="text-sm text-slate-300 mt-1">所有手牌已清空，完美結束這局！</p>
+            </div>
+
+            <div id="scoreboard-list" class="space-y-2.5 mb-6">
+                <!-- 由 JS 動態生成結算分數表 -->
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="openSetupModal(); document.getElementById('gameover-modal').classList.add('hidden');" class="flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-white transition">
+                    更改人數
+                </button>
+                <button onclick="startNewGame()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 font-black text-slate-950 shadow-lg transition">
+                    再玩一局
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 核心遊戲邏輯與 AI 引擎 ==================== -->
+    <script>
+        /**
+         * ==========================================
+         * 1. 音效系統 (Web Audio API 合成清脆拉密牌聲)
+         * ==========================================
+         */
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playSound('click');
+        }
+
+        /**
+         * 播放不同類型的合成音效
+         * @param {'click'|'place'|'draw'|'error'|'win'|'ice'} type
+         */
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'click') {
+                    // 清脆短促選牌聲
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(900, now);
+                    osc.frequency.exponentialRampToValueAtTime(1400, now + 0.04);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                } else if (type === 'place') {
+                    // 密胺牌碰撞桌面清脆聲
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(620, now);
+                    osc.frequency.exponentialRampToValueAtTime(280, now + 0.07);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.085);
+                } else if (type === 'draw') {
+                    // 抽牌滑動聲
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(350, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'error') {
+                    // 錯誤提示低音
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.linearRampToValueAtTime(130, now + 0.18);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                } else if (type === 'ice' || type === 'win') {
+                    // 破冰或勝利和弦
+                    const notes = type === 'win' ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        g.gain.setValueAtTime(0.18, now + idx * 0.08);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+                        o.start(now + idx * 0.08);
+                        o.stop(now + idx * 0.08 + 0.36);
+                    });
+                }
+            } catch (e) {
+                // 忽略瀏覽器音訊限制錯誤
+            }
+        }
+
+        /**
+         * ==========================================
+         * 2. 遊戲核心資料結構與狀態
+         * ==========================================
+         */
+        const COLORS = ['red', 'blue', 'orange', 'black'];
+        const COLOR_NAMES = { red: '紅', blue: '藍', orange: '橘', black: '黑', joker: '百搭' };
+        const COLOR_ORDER = { red: 0, blue: 1, orange: 2, black: 3, joker: 4 };
+
+        let selectedAiCount = 2; // 預設 2 位 AI 對手（3人局）
+        let gameState = {
+            deck: [],               // 牌庫陣列
+            players: [],            // 玩家列表 [0: 真人, 1..N: AI]
+            currentPlayerIndex: 0,  // 當前回合玩家索引
+            tableMelds: [],         // 桌面上的牌組陣列: [{ id: string, tiles: Tile[] }]
+            turnSnapshot: null,     // 回合開始時的快照（用於重設本回合與驗證出牌）
+            selectedTileIds: new Set(), // 玩家目前選取的牌 ID（可來自手牌或桌面）
+            aiHighlightedIds: new Set(), // AI 剛打出的牌 ID（用於視覺高亮）
+            consecutivePasses: 0,   // 連續無人出牌次數（當牌庫抽完時判斷僵局）
+            isGameOver: false,
+            isAiThinking: false
+        };
+
+        // 拖放暫存資訊
+        let draggedTileInfo = null; // { tileId, sourceType: 'hand' | 'table', sourceMeldId }
+
+        /**
+         * 顯示頂部浮動通知 (取代原生 alert)
+         */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                info: 'bg-slate-800/95 border-slate-500 text-white',
+                success: 'bg-emerald-900/95 border-emerald-400 text-emerald-100',
+                error: 'bg-rose-900/95 border-rose-400 text-rose-100',
+                warning: 'bg-amber-900/95 border-amber-400 text-amber-100'
+            };
+            const icons = { info: '💡', success: '✅', error: '⚠️', warning: '🔥' };
+
+            toast.className = `${styles[type] || styles.info} border px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.innerHTML = `<span>${icons[type]}</span><span>${message}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        /**
+         * 建立標準 106 張拉密牌組並洗牌
+         */
+        function createShuffledDeck() {
+            const deck = [];
+            let uid = 1;
+            // 兩副 4 色 1~13
+            for (let copy = 0; copy < 2; copy++) {
+                for (const color of COLORS) {
+                    for (let num = 1; num <= 13; num++) {
+                        deck.push({
+                            id: `tile_${uid++}`,
+                            color: color,
+                            number: num,
+                            isJoker: false
+                        });
+                    }
+                }
+            }
+            // 2 張百搭牌 (Joker)
+            deck.push({ id: `tile_${uid++}`, color: 'joker', number: 0, isJoker: true });
+            deck.push({ id: `tile_${uid++}`, color: 'joker', number: 0, isJoker: true });
+
+            // Fisher-Yates 洗牌演算法
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        /**
+         * ==========================================
+         * 3. 牌組驗證與計分核心演算法 (Validator)
+         * ==========================================
+         */
+
+        /**
+         * 驗證單一牌組是否合法，並計算其總點數（包含百搭牌所代表的實際分數）
+         * @param {Array} tiles 牌組陣列
+         * @returns {{ valid: boolean, type: 'group'|'run'|null, score: number, reason?: string, sortedTiles?: Array }}
+         */
+        function evaluateMeld(tiles) {
+            if (!tiles || tiles.length < 3) {
+                return { valid: false, type: null, score: 0, reason: '牌組至少需要 3 張牌' };
+            }
+
+            const jokers = tiles.filter(t => t.isJoker);
+            const normals = tiles.filter(t => !t.isJoker);
+
+            // 特殊情況：全為百搭牌（理論上最多2張，不可能 >= 3張）
+            if (normals.length === 0) {
+                return { valid: false, type: null, score: 0, reason: '不可全為百搭牌' };
+            }
+
+            // --- 檢查 1：是否為「群組 (Group)」---
+            // 條件：總數 3 或 4 張，所有非百搭牌數字相同，且顏色互不重複
+            if (tiles.length <= 4) {
+                const targetNum = normals[0].number;
+                const sameNumber = normals.every(t => t.number === targetNum);
+                const colors = normals.map(t => t.color);
+                const uniqueColors = new Set(colors).size === colors.length;
+
+                if (sameNumber && uniqueColors) {
+                    // 每張牌（包含百搭）皆以該群組的數字計分
+                    const score = targetNum * tiles.length;
+                    return {
+                        valid: true,
+                        type: 'group',
+                        score: score,
+                        sortedTiles: [...tiles] // 群組順序可維持玩家擺放
+                    };
+                }
+            }
+
+            // --- 檢查 2：是否為「順子 (Run)」---
+            // 條件：總數 3~13 張，所有非百搭牌顏色相同，且數字可透過百搭牌填補成連續遞增 (1..13)
+            if (tiles.length <= 13) {
+                const targetColor = normals[0].color;
+                const sameColor = normals.every(t => t.color === targetColor);
+
+                if (sameColor) {
+                    // 依數字由小到大排序實體牌
+                    const sortedNormals = [...normals].sort((a, b) => a.number - b.number);
+
+                    // 檢查是否有重複數字
+                    let hasDuplicate = false;
+                    for (let i = 1; i < sortedNormals.length; i++) {
+                        if (sortedNormals[i].number === sortedNormals[i - 1].number) {
+                            hasDuplicate = true;
+                            break;
+                        }
+                    }
+
+                    if (!hasDuplicate) {
+                        const minNum = sortedNormals[0].number;
+                        const maxNum = sortedNormals[sortedNormals.length - 1].number;
+                        const span = maxNum - minNum + 1; // 實體牌首尾跨度所需的總張數
+                        const totalLen = tiles.length;
+
+                        // 若跨度小於等於總張數，且實體牌數 + 百搭牌數 == 總張數，即代表百搭牌足夠填滿中間空隙與兩端延伸
+                        if (span <= totalLen) {
+                            // 計算順子的起始數字 (startNum) 與結束數字 (endNum)
+                            // 優先往大數字延伸（對破冰計分最有利），若超過 13 則往小數字延伸
+                            const extraJokers = totalLen - span;
+                            let startNum = minNum;
+                            let endNum = maxNum;
+
+                            // 盡量往右（高分）延伸，最多到 13
+                            const extendRight = Math.min(extraJokers, 13 - endNum);
+                            endNum += extendRight;
+                            const extendLeft = extraJokers - extendRight;
+                            startNum -= extendLeft;
+
+                            if (startNum >= 1 && endNum <= 13) {
+                                // 計算等差級數總和：(首項 + 末項) * 項數 / 2
+                                const score = ((startNum + endNum) * totalLen) / 2;
+
+                                // 重建排序後的順子陣列（把百搭牌放在對應空缺位置，方便視覺閱讀）
+                                const arranged = [];
+                                let jokerPool = [...jokers];
+                                let normalMap = new Map(sortedNormals.map(t => [t.number, t]));
+                                for (let n = startNum; n <= endNum; n++) {
+                                    if (normalMap.has(n)) {
+                                        arranged.push(normalMap.get(n));
+                                    } else {
+                                        const j = jokerPool.pop();
+                                        // 標記此百搭牌在順子中代表的值，供顯示提示
+                                        j._represented = `${COLOR_NAMES[targetColor]}${n}`;
+                                        arranged.push(j);
+                                    }
+                                }
+
+                                return {
+                                    valid: true,
+                                    type: 'run',
+                                    score: score,
+                                    sortedTiles: arranged
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+
+            return {
+                valid: false,
+                type: null,
+                score: 0,
+                reason: '不符合「同數字不同色群組」或「同色連續順子」規則'
+            };
+        }
+
+        /**
+         * 計算玩家目前在本回合打出的牌組總分（供即時狀態列預覽）
+         */
+        function calculateCurrentTurnPlayedInfo() {
+            if (!gameState.turnSnapshot) return { playedCount: 0, score: 0, allValid: true };
+
+            const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+            const currentHandIds = new Set(gameState.players[0].hand.map(t => t.id));
+
+            // 找出本回合從手牌打到桌面的牌 ID
+            const newlyPlayedIds = new Set([...initialHandIds].filter(id => !currentHandIds.has(id)));
+            const playedCount = newlyPlayedIds.size;
+
+            let totalScore = 0;
+            let allValid = true;
+
+            for (const meld of gameState.tableMelds) {
+                const res = evaluateMeld(meld.tiles);
+                if (!res.valid) {
+                    allValid = false;
+                } else {
+                    // 若尚未破冰，所有桌面新增的牌組都必須純粹來自本回合手牌
+                    const containsNewlyPlayed = meld.tiles.some(t => newlyPlayedIds.has(t.id));
+                    if (containsNewlyPlayed) {
+                        totalScore += res.score;
+                    }
+                }
+            }
+
+            return { playedCount, score: totalScore, allValid };
+        }
+
+        /**
+         * ==========================================
+         * 4. 遊戲流程控制 (開局、回合切換、驗證、還原)
+         * ==========================================
+         */
+        function selectAiCount(count) {
+            selectedAiCount = count;
+            [1, 2, 3].forEach(n => {
+                const btn = document.getElementById(`ai-opt-${n}`);
+                if (n === count) {
+                    btn.className = 'ai-count-btn py-3 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 transition flex flex-col items-center';
+                    btn.children[0].className = 'text-lg font-black text-amber-300';
+                    btn.children[1].className = 'text-xs text-amber-200/80';
+                } else {
+                    btn.className = 'ai-count-btn py-3 px-2 rounded-xl border-2 border-slate-700 bg-slate-800/80 hover:border-amber-400 transition flex flex-col items-center';
+                    btn.children[0].className = 'text-lg font-black text-white';
+                    btn.children[1].className = 'text-xs text-slate-400';
+                }
+            });
+            playSound('click');
+        }
+
+        function openSetupModal() {
+            document.getElementById('setup-modal').classList.remove('hidden');
+            // 若遊戲已經進行中，顯示取消按鈕
+            if (gameState.players.length > 0 && !gameState.isGameOver) {
+                document.getElementById('btn-cancel-setup').classList.remove('hidden');
+            } else {
+                document.getElementById('btn-cancel-setup').classList.add('hidden');
+            }
+        }
+
+        function closeSetupModal() {
+            document.getElementById('setup-modal').classList.add('hidden');
+        }
+
+        function toggleRulesModal(show) {
+            const modal = document.getElementById('rules-modal');
+            if (show) modal.classList.remove('hidden');
+            else modal.classList.add('hidden');
+            playSound('click');
+        }
+
+        /**
+         * 初始化並開始新的一局
+         */
+        function startNewGame() {
+            closeSetupModal();
+            document.getElementById('gameover-modal').classList.add('hidden');
+
+            const deck = createShuffledDeck();
+            const aiNames = ['電腦阿明 🤖', '電腦小美 🧠', '電腦大師 🎯'];
+            const players = [
+                {
+                    id: 0,
+                    name: '你 (玩家)',
+                    isAI: false,
+                    hand: deck.splice(0, 14),
+                    hasBrokenIce: false
+                }
+            ];
+
+            for (let i = 0; i < selectedAiCount; i++) {
+                players.push({
+                    id: i + 1,
+                    name: aiNames[i],
+                    isAI: true,
+                    hand: deck.splice(0, 14),
+                    hasBrokenIce: false
+                });
+            }
+
+            gameState = {
+                deck: deck,
+                players: players,
+                currentPlayerIndex: 0, // 真人玩家先手
+                tableMelds: [],
+                turnSnapshot: null,
+                selectedTileIds: new Set(),
+                aiHighlightedIds: new Set(),
+                consecutivePasses: 0,
+                isGameOver: false,
+                isAiThinking: false
+            };
+
+            // 預設幫玩家依數字整理好起始手牌，方便閱讀
+            sortPlayerHand('number', true);
+            startPlayerTurn();
+            playSound('draw');
+        }
+
+        /**
+         * 進入真人玩家的回合：儲存回合初始快照
+         */
+        function startPlayerTurn() {
+            gameState.currentPlayerIndex = 0;
+            gameState.isAiThinking = false;
+            gameState.selectedTileIds.clear();
+
+            // 深拷貝當前手牌與桌面狀態，作為「重設本回合」與「破冰/出牌驗證」的基準
+            gameState.turnSnapshot = {
+                hand: JSON.parse(JSON.stringify(gameState.players[0].hand)),
+                tableMelds: JSON.parse(JSON.stringify(gameState.tableMelds))
+            };
+
+            const player = gameState.players[0];
+            const msg = player.hasBrokenIce
+                ? '輪到你的回合！可自由重組桌面牌組並打出手中任意牌，或抽一張牌。'
+                : '輪到你的回合！你尚未破冰，請打出手牌組成總和 ≥ 30 分的牌組，或抽一張牌。';
+
+            updateStatusBanner(msg, true);
+            renderAll();
+        }
+
+        /**
+         * 重設本回合 (一鍵還原至回合開始前的狀態)
+         */
+        function resetCurrentTurn() {
+            if (gameState.currentPlayerIndex !== 0 || !gameState.turnSnapshot) return;
+
+            gameState.players[0].hand = JSON.parse(JSON.stringify(gameState.turnSnapshot.hand));
+            gameState.tableMelds = JSON.parse(JSON.stringify(gameState.turnSnapshot.tableMelds));
+            gameState.selectedTileIds.clear();
+
+            playSound('draw');
+            showToast('已還原至本回合開始前的狀態', 'info');
+            renderAll();
+        }
+
+        /**
+         * 玩家選擇不出牌，抽一張牌並結束回合
+         */
+        function playerDrawTile() {
+            if (gameState.currentPlayerIndex !== 0 || gameState.isAiThinking || gameState.isGameOver) return;
+
+            // 若玩家本回合已經把部分牌移到桌面但選擇直接抽牌，先自動幫他還原桌面
+            const info = calculateCurrentTurnPlayedInfo();
+            if (info.playedCount > 0 || JSON.stringify(gameState.tableMelds) !== JSON.stringify(gameState.turnSnapshot.tableMelds)) {
+                gameState.players[0].hand = JSON.parse(JSON.stringify(gameState.turnSnapshot.hand));
+                gameState.tableMelds = JSON.parse(JSON.stringify(gameState.turnSnapshot.tableMelds));
+            }
+
+            if (gameState.deck.length > 0) {
+                const drawnTile = gameState.deck.pop();
+                gameState.players[0].hand.push(drawnTile);
+                gameState.consecutivePasses = 0;
+                playSound('draw');
+                showToast(`你抽了一張【${getTileDisplayName(drawnTile)}】`, 'info');
+            } else {
+                gameState.consecutivePasses++;
+                playSound('click');
+                showToast('牌庫已空，跳過本回合！', 'warning');
+            }
+
+            gameState.selectedTileIds.clear();
+            renderAll();
+
+            if (checkStalemateGameOver()) return;
+            advanceToNextTurn();
+        }
+
+        /**
+         * 玩家點擊「確認出牌 / 結束回合」的完整驗證邏輯
+         */
+        function playerEndTurn() {
+            if (gameState.currentPlayerIndex !== 0 || gameState.isAiThinking || gameState.isGameOver) return;
+
+            const player = gameState.players[0];
+            const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+            const currentHandIds = new Set(player.hand.map(t => t.id));
+
+            // 1. 檢查玩家是否把原本桌面的牌誤收進手牌了
+            for (const id of currentHandIds) {
+                if (!initialHandIds.has(id)) {
+                    playSound('error');
+                    showToast('不可將原本桌面上的牌收回手牌中！', 'error');
+                    return;
+                }
+            }
+
+            // 2. 檢查是否至少打出一張手牌
+            const newlyPlayedIds = [...initialHandIds].filter(id => !currentHandIds.has(id));
+            if (newlyPlayedIds.length === 0) {
+                playSound('error');
+                showToast('你尚未打出任何手牌！若無牌可出請按「抽一張牌」。', 'error');
+                return;
+            }
+
+            // 3. 驗證桌面上「所有」牌組是否皆合法
+            let totalNewMeldsScore = 0;
+            for (let i = 0; i < gameState.tableMelds.length; i++) {
+                const meld = gameState.tableMelds[i];
+                const evalRes = evaluateMeld(meld.tiles);
+                if (!evalRes.valid) {
+                    playSound('error');
+                    showToast(`桌面上第 ${i + 1} 組牌不合法：${evalRes.reason}`, 'error');
+                    renderAll(); // 觸發紅框標記不合法牌組
+                    return;
+                }
+
+                // 若玩家尚未破冰，檢查是否違規動用了原本桌面的牌
+                if (!player.hasBrokenIce) {
+                    const hasOldTableTile = meld.tiles.some(t => !initialHandIds.has(t.id));
+                    const hasNewHandTile = meld.tiles.some(t => initialHandIds.has(t.id));
+
+                    if (hasOldTableTile && hasNewHandTile) {
+                        playSound('error');
+                        showToast('尚未破冰前，只能用自己的手牌出牌，不可挪用或加入桌面現有牌組！', 'error');
+                        return;
+                    }
+                    if (!hasOldTableTile && hasNewHandTile) {
+                        totalNewMeldsScore += evalRes.score;
+                    }
+                }
+
+                // 自動將順子排整齊
+                if (evalRes.type === 'run' && evalRes.sortedTiles) {
+                    meld.tiles = evalRes.sortedTiles;
+                }
+            }
+
+            // 4. 若尚未破冰，檢查是否達到 30 分門檻
+            if (!player.hasBrokenIce) {
+                if (totalNewMeldsScore < 30) {
+                    playSound('error');
+                    showToast(`破冰失敗！首次出牌總和需 ≥ 30 分（目前僅 ${totalNewMeldsScore} 分）`, 'error');
+                    return;
+                }
+                // 破冰成功！
+                player.hasBrokenIce = true;
+                playSound('ice');
+                showToast(`🎉 破冰成功！(打出 ${totalNewMeldsScore} 分) 之後可自由重組桌面牌組！`, 'success');
+            } else {
+                playSound('place');
+                showToast(`成功打出 ${newlyPlayedIds.length} 張牌！`, 'success');
+            }
+
+            gameState.consecutivePasses = 0;
+            gameState.selectedTileIds.clear();
+            gameState.aiHighlightedIds.clear();
+            renderAll();
+
+            // 5. 檢查玩家是否已清空手牌獲勝
+            if (player.hand.length === 0) {
+                endGameWithWinner(player);
+                return;
+            }
+
+            advanceToNextTurn();
+        }
+
+        /**
+         * 切換至下一位玩家
+         */
+        function advanceToNextTurn() {
+            gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
+            const nextPlayer = gameState.players[gameState.currentPlayerIndex];
+
+            if (nextPlayer.isAI) {
+                gameState.isAiThinking = true;
+                updateStatusBanner(`${nextPlayer.name} 正在思考出牌中...`, false);
+                renderAll();
+                setTimeout(() => executeAiTurn(nextPlayer), 950);
+            } else {
+                startPlayerTurn();
+            }
+        }
+
+        /**
+         * ==========================================
+         * 5. 電腦 AI 對手決策引擎 (破冰、接牌、拆牌重組)
+         * ==========================================
+         */
+        async function executeAiTurn(aiPlayer) {
+            if (gameState.isGameOver) return;
+
+            gameState.aiHighlightedIds.clear();
+            let didPlayAnyTile = false;
+
+            // 步驟 A：先嘗試從手牌中找出所有獨立的合法牌組（群組與順子）
+            const handCombos = findBestDisjointMeldsFromHand(aiPlayer.hand);
+
+            if (!aiPlayer.hasBrokenIce) {
+                // --- AI 尚未破冰：計算手牌能組出的合法牌組總分是否 >= 30 ---
+                const totalScore = handCombos.reduce((sum, c) => sum + c.score, 0);
+                if (totalScore >= 30) {
+                    // AI 成功破冰！將這些牌組打到桌面
+                    const usedIds = new Set();
+                    for (const combo of handCombos) {
+                        const evalRes = evaluateMeld(combo.tiles);
+                        gameState.tableMelds.push({
+                            id: `meld_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                            tiles: evalRes.sortedTiles || combo.tiles
+                        });
+                        combo.tiles.forEach(t => {
+                            usedIds.add(t.id);
+                            gameState.aiHighlightedIds.add(t.id);
+                        });
+                    }
+                    aiPlayer.hand = aiPlayer.hand.filter(t => !usedIds.has(t.id));
+                    aiPlayer.hasBrokenIce = true;
+                    didPlayAnyTile = true;
+
+                    playSound('ice');
+                    showToast(`${aiPlayer.name} 打出 ${totalScore} 分，成功破冰！`, 'warning');
+                }
+            } else {
+                // --- AI 已破冰：全方位出牌策略 ---
+                // 策略 1：把手牌中能直接組成的 3+ 張新牌組打出來
+                if (handCombos.length > 0) {
+                    const usedIds = new Set();
+                    for (const combo of handCombos) {
+                        const evalRes = evaluateMeld(combo.tiles);
+                        gameState.tableMelds.push({
+                            id: `meld_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                            tiles: evalRes.sortedTiles || combo.tiles
+                        });
+                        combo.tiles.forEach(t => {
+                            usedIds.add(t.id);
+                            gameState.aiHighlightedIds.add(t.id);
+                        });
+                    }
+                    aiPlayer.hand = aiPlayer.hand.filter(t => !usedIds.has(t.id));
+                    didPlayAnyTile = true;
+                }
+
+                // 策略 2：嘗試將剩餘手牌一張張接入桌面現有的順子頭尾或群組第 4 張（重複循環直到無牌可接）
+                let appendedInLoop = true;
+                while (appendedInLoop && aiPlayer.hand.length > 0) {
+                    appendedInLoop = false;
+                    for (let hIdx = 0; hIdx < aiPlayer.hand.length; hIdx++) {
+                        const tile = aiPlayer.hand[hIdx];
+                        for (let mIdx = 0; mIdx < gameState.tableMelds.length; mIdx++) {
+                            const meld = gameState.tableMelds[mIdx];
+                            const testTiles = [...meld.tiles, tile];
+                            const evalRes = evaluateMeld(testTiles);
+                            if (evalRes.valid) {
+                                meld.tiles = evalRes.sortedTiles || testTiles;
+                                gameState.aiHighlightedIds.add(tile.id);
+                                aiPlayer.hand.splice(hIdx, 1);
+                                didPlayAnyTile = true;
+                                appendedInLoop = true;
+                                break;
+                            }
+                        }
+                        if (appendedInLoop) break;
+                    }
+                }
+
+                // 策略 3：進階桌面重組（嘗試拆解長順子或 4 張群組，搭配手中 2 張對子/連號組成新牌組）
+                if (aiPlayer.hand.length > 0) {
+                    const manipulated = tryAiTableManipulation(aiPlayer);
+                    if (manipulated) {
+                        didPlayAnyTile = true;
+                    }
+                }
+
+                if (didPlayAnyTile) {
+                    playSound('place');
+                    showToast(`${aiPlayer.name} 打出了 ${gameState.aiHighlightedIds.size} 張牌！`, 'info');
+                }
+            }
+
+            // 若 AI 本回合一張牌都沒出，則抽牌
+            if (!didPlayAnyTile) {
+                if (gameState.deck.length > 0) {
+                    const drawn = gameState.deck.pop();
+                    aiPlayer.hand.push(drawn);
+                    gameState.consecutivePasses = 0;
+                    playSound('draw');
+                    showToast(`${aiPlayer.name} 抽了一張牌`, 'info');
+                } else {
+                    gameState.consecutivePasses++;
+                    showToast(`${aiPlayer.name} 無牌可出，跳過回合`, 'info');
+                }
+            } else {
+                gameState.consecutivePasses = 0;
+            }
+
+            renderAll();
+
+            // 檢查 AI 是否清空手牌獲勝
+            if (aiPlayer.hand.length === 0) {
+                setTimeout(() => endGameWithWinner(aiPlayer), 500);
+                return;
+            }
+
+            if (checkStalemateGameOver()) return;
+
+            setTimeout(() => {
+                advanceToNextTurn();
+            }, 600);
+        }
+
+        /**
+         * 演算法：從手牌中找出互不重疊且總分最高的合法牌組集合
+         */
+        function findBestDisjointMeldsFromHand(hand) {
+            const allCandidates = [];
+            const normals = hand.filter(t => !t.isJoker);
+            const jokers = hand.filter(t => t.isJoker);
+
+            // 1. 尋找所有可能的群組 (3~4 張同數字不同色)
+            const byNumber = {};
+            normals.forEach(t => {
+                if (!byNumber[t.number]) byNumber[t.number] = [];
+                byNumber[t.number].push(t);
+            });
+
+            for (const numStr in byNumber) {
+                const groupTiles = [];
+                const seenColors = new Set();
+                for (const t of byNumber[numStr]) {
+                    if (!seenColors.has(t.color)) {
+                        seenColors.add(t.color);
+                        groupTiles.push(t);
+                    }
+                }
+                if (groupTiles.length >= 3) {
+                    const evalRes = evaluateMeld(groupTiles);
+                    if (evalRes.valid) allCandidates.push({ tiles: groupTiles, score: evalRes.score });
+                } else if (groupTiles.length === 2 && jokers.length >= 1) {
+                    const withJoker = [...groupTiles, jokers[0]];
+                    const evalRes = evaluateMeld(withJoker);
+                    if (evalRes.valid) allCandidates.push({ tiles: withJoker, score: evalRes.score });
+                }
+            }
+
+            // 2. 尋找所有可能的順子 (同色連續 3 張以上)
+            const byColor = { red: [], blue: [], orange: [], black: [] };
+            normals.forEach(t => byColor[t.color].push(t));
+
+            for (const color of COLORS) {
+                // 去除同色重複數字
+                const uniqueSorted = [];
+                const seenNums = new Set();
+                byColor[color].sort((a, b) => a.number - b.number).forEach(t => {
+                    if (!seenNums.has(t.number)) {
+                        seenNums.add(t.number);
+                        uniqueSorted.push(t);
+                    }
+                });
+
+                // 尋找連續區段
+                let currentRun = [];
+                for (let i = 0; i < uniqueSorted.length; i++) {
+                    if (currentRun.length === 0) {
+                        currentRun.push(uniqueSorted[i]);
+                    } else {
+                        const prev = currentRun[currentRun.length - 1];
+                        if (uniqueSorted[i].number === prev.number + 1) {
+                            currentRun.push(uniqueSorted[i]);
+                        } else {
+                            if (currentRun.length >= 3) {
+                                allCandidates.push({ tiles: [...currentRun], score: evaluateMeld(currentRun).score });
+                            }
+                            currentRun = [uniqueSorted[i]];
+                        }
+                    }
+                }
+                if (currentRun.length >= 3) {
+                    allCandidates.push({ tiles: [...currentRun], score: evaluateMeld(currentRun).score });
+                }
+
+                // 若有百搭牌，嘗試用百搭牌連接差 1 格的兩張同色牌
+                if (jokers.length >= 1 && uniqueSorted.length >= 2) {
+                    for (let i = 0; i < uniqueSorted.length - 1; i++) {
+                        const diff = uniqueSorted[i + 1].number - uniqueSorted[i].number;
+                        if (diff === 2 || diff === 1) {
+                            const candidate = [uniqueSorted[i], uniqueSorted[i + 1], jokers[0]];
+                            const evalRes = evaluateMeld(candidate);
+                            if (evalRes.valid) {
+                                allCandidates.push({ tiles: candidate, score: evalRes.score });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 依分數由高到低貪婪挑選互不重疊的牌組
+            allCandidates.sort((a, b) => b.score - a.score);
+            const selectedMelds = [];
+            const usedTileIds = new Set();
+
+            for (const cand of allCandidates) {
+                if (cand.tiles.every(t => !usedTileIds.has(t.id))) {
+                    selectedMelds.push(cand);
+                    cand.tiles.forEach(t => usedTileIds.add(t.id));
+                }
+            }
+
+            return selectedMelds;
+        }
+
+        /**
+         * AI 進階桌面重組：嘗試從現有牌組借調一張牌（例如 4 張以上順子的頭尾，或 4 張群組中的一張）來搭配手牌出牌
+         */
+        function tryAiTableManipulation(aiPlayer) {
+            let success = false;
+            for (let mIdx = 0; mIdx < gameState.tableMelds.length; mIdx++) {
+                const meld = gameState.tableMelds[mIdx];
+                if (meld.tiles.length < 4) continue; // 只有 >= 4 張的牌組才有餘裕被抽走 1 張
+
+                for (let tIdx = 0; tIdx < meld.tiles.length; tIdx++) {
+                    const candidateBorrow = meld.tiles[tIdx];
+                    const remainingTableTiles = meld.tiles.filter((_, idx) => idx !== tIdx);
+
+                    // 確認被抽走這張牌後，原本的桌面牌組依然合法
+                    const remainEval = evaluateMeld(remainingTableTiles);
+                    if (!remainEval.valid) continue;
+
+                    // 嘗試用這張借來的牌 + AI 手牌，看能否組成新的合法牌組
+                    const testPool = [...aiPlayer.hand, candidateBorrow];
+                    const combos = findBestDisjointMeldsFromHand(testPool);
+                    const validComboWithBorrowed = combos.find(c =>
+                        c.tiles.some(t => t.id === candidateBorrow.id) &&
+                        c.tiles.some(t => t.id !== candidateBorrow.id)
+                    );
+
+                    if (validComboWithBorrowed) {
+                        // 更新原桌面牌組
+                        meld.tiles = remainEval.sortedTiles || remainingTableTiles;
+                        // 加入新組成的牌組
+                        const newEval = evaluateMeld(validComboWithBorrowed.tiles);
+                        gameState.tableMelds.push({
+                            id: `meld_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                            tiles: newEval.sortedTiles || validComboWithBorrowed.tiles
+                        });
+                        // 從 AI 手牌移除用掉的牌
+                        const usedHandIds = new Set(validComboWithBorrowed.tiles.map(t => t.id));
+                        aiPlayer.hand = aiPlayer.hand.filter(t => {
+                            if (usedHandIds.has(t.id)) {
+                                gameState.aiHighlightedIds.add(t.id);
+                                return false;
+                            }
+                            return true;
+                        });
+                        success = true;
+                        break;
+                    }
+                }
+                if (success) break;
+            }
+            return success;
+        }
+
+        /**
+         * 檢查是否因牌庫抽完且所有人都無法出牌而結束
+         */
+        function checkStalemateGameOver() {
+            if (gameState.deck.length === 0 && gameState.consecutivePasses >= gameState.players.length) {
+                endGameWithWinner(null);
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * 遊戲結束與計分結算畫面
+         * @param {Object|null} directWinner 清空手牌的贏家（若為 null 代表牌庫抽完比點數）
+         */
+        function endGameWithWinner(directWinner) {
+            gameState.isGameOver = true;
+            gameState.isAiThinking = false;
+
+            // 計算每位玩家的剩餘手牌扣分（百搭牌計 30 分）
+            const results = gameState.players.map(p => {
+                const penalty = p.hand.reduce((sum, t) => sum + (t.isJoker ? 30 : t.number), 0);
+                return {
+                    player: p,
+                    penalty: penalty,
+                    remainingCount: p.hand.length
+                };
+            });
+
+            // 依剩餘點數由低到高排序（清空手牌者 penalty 為 0）
+            results.sort((a, b) => a.penalty - b.penalty);
+            const winner = directWinner || results[0].player;
+            const totalPoolPoints = results.reduce((sum, r) => sum + r.penalty, 0);
+
+            const titleEl = document.getElementById('winner-title');
+            const subEl = document.getElementById('winner-subtitle');
+            const trophyEl = document.getElementById('winner-trophy');
+
+            if (winner.id === 0) {
+                trophyEl.textContent = '🏆';
+                titleEl.textContent = '恭喜你獲得最終勝利！';
+                subEl.textContent = directWinner ? '你率先清空了所有手牌！' : '牌庫已空，你的剩餘手牌點數最低！';
+                playSound('win');
+            } else {
+                trophyEl.textContent = '🥈';
+                titleEl.textContent = `${winner.name} 獲得勝利！`;
+                subEl.textContent = directWinner ? `${winner.name} 率先打完了所有手牌。` : `牌庫已空，${winner.name} 的剩餘手牌點數最低。`;
+                playSound('error');
+            }
+
+            const listEl = document.getElementById('scoreboard-list');
+            listEl.innerHTML = results.map((res, idx) => {
+                const isWinner = res.player.id === winner.id;
+                const finalScore = isWinner ? `+${totalPoolPoints}` : `-${res.penalty}`;
+                const badgeClass = isWinner
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-slate-800/80 border-slate-700 text-slate-300';
+
+                // 渲染剩餘手牌小縮圖
+                const tilesHtml = res.player.hand.length === 0
+                    ? '<span class="text-xs text-emerald-400 font-bold">✨ 手牌已全數清空！</span>'
+                    : res.player.hand.map(t => {
+                        const cClass = t.isJoker ? 'text-purple-400' : `tile-${t.color}`;
+                        const label = t.isJoker ? '🤡' : `${COLOR_NAMES[t.color]}${t.number}`;
+                        return `<span class="inline-block px-1.5 py-0.5 rounded bg-white text-[11px] font-bold ${cClass}">${label}</span>`;
+                    }).join(' ');
+
+                return `
+                    <div class="p-3 rounded-xl border ${badgeClass} flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="font-black text-base">${idx === 0 ? '👑' : `#${idx + 1}`}</span>
+                                <span class="font-bold text-white">${res.player.name}</span>
+                                <span class="text-xs opacity-75">(剩 ${res.remainingCount} 張)</span>
+                            </div>
+                            <span class="font-black text-base ${isWinner ? 'text-emerald-400' : 'text-rose-400'}">${finalScore} 分</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1 pt-1 border-t border-white/10">
+                            ${tilesHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        /**
+         * ==========================================
+         * 6. 玩家互動操作 (選取、打出新牌組、加入現有牌組、拖放)
+         * ==========================================
+         */
+
+        /**
+         * 切換選取某張牌（可選取手牌，或在破冰後選取桌面上的牌進行拆組）
+         */
+        function toggleSelectTile(tileId, sourceType) {
+            if (gameState.currentPlayerIndex !== 0 || gameState.isAiThinking || gameState.isGameOver) return;
+
+            // 若尚未破冰，不允許選取桌面上的牌
+            if (sourceType === 'table' && !gameState.players[0].hasBrokenIce) {
+                playSound('error');
+                showToast('尚未破冰前，不可動用桌面上的牌！', 'warning');
+                return;
+            }
+
+            if (gameState.selectedTileIds.has(tileId)) {
+                gameState.selectedTileIds.delete(tileId);
+            } else {
+                gameState.selectedTileIds.add(tileId);
+            }
+            playSound('click');
+            renderAll();
+        }
+
+        /**
+         * 從手牌或桌面中抽出指定 ID 的牌物件並從原位置移除
+         */
+        function extractTilesByIds(idSet) {
+            const extracted = [];
+
+            // 1. 從玩家手牌抽出
+            gameState.players[0].hand = gameState.players[0].hand.filter(t => {
+                if (idSet.has(t.id)) {
+                    extracted.push(t);
+                    return false;
+                }
+                return true;
+            });
+
+            // 2. 從桌面牌組抽出
+            for (const meld of gameState.tableMelds) {
+                meld.tiles = meld.tiles.filter(t => {
+                    if (idSet.has(t.id)) {
+                        extracted.push(t);
+                        return false;
+                    }
+                    return true;
+                });
+            }
+
+            // 清理變空的桌面牌組
+            gameState.tableMelds = gameState.tableMelds.filter(m => m.tiles.length > 0);
+            return extracted;
+        }
+
+        /**
+         * 將目前選取的所有牌打出成一組「新牌組」
+         */
+        function playSelectedToNewMeld() {
+            if (gameState.currentPlayerIndex !== 0 || gameState.selectedTileIds.size === 0) return;
+
+            const tiles = extractTilesByIds(gameState.selectedTileIds);
+            if (tiles.length === 0) return;
+
+            const evalRes = evaluateMeld(tiles);
+            gameState.tableMelds.push({
+                id: `meld_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                tiles: (evalRes.valid && evalRes.type === 'run' && evalRes.sortedTiles) ? evalRes.sortedTiles : tiles
+            });
+
+            gameState.selectedTileIds.clear();
+            playSound('place');
+            renderAll();
+        }
+
+        /**
+         * 點擊桌面某個現有牌組時的互動：
+         * 若目前有選取的牌，則將選取的牌全部加入該牌組！
+         */
+        function handleMeldClick(meldId, event) {
+            if (gameState.currentPlayerIndex !== 0 || gameState.isAiThinking || gameState.isGameOver) return;
+
+            // 若有選取中的牌，執行「加入此牌組」
+            if (gameState.selectedTileIds.size > 0) {
+                event.stopPropagation();
+
+                if (!gameState.players[0].hasBrokenIce) {
+                    // 檢查目標牌組是否包含原本回合開始前就在桌面的牌
+                    const targetMeld = gameState.tableMelds.find(m => m.id === meldId);
+                    const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+                    const isOldTableMeld = targetMeld && targetMeld.tiles.some(t => !initialHandIds.has(t.id));
+
+                    if (isOldTableMeld) {
+                        playSound('error');
+                        showToast('尚未破冰前，不可將手牌加入桌面既有的牌組！請先組成 ≥ 30 分的新牌組。', 'warning');
+                        return;
+                    }
+                }
+
+                // 避免把該牌組自己裡面的牌重複抽出來又放回去造成無意義閃爍
+                const targetMeld = gameState.tableMelds.find(m => m.id === meldId);
+                if (!targetMeld) return;
+
+                const tilesToMove = extractTilesByIds(gameState.selectedTileIds);
+                // 重新尋找 targetMeld（因為可能剛好被清空過濾掉）
+                let existingMeld = gameState.tableMelds.find(m => m.id === meldId);
+                if (existingMeld) {
+                    existingMeld.tiles.push(...tilesToMove);
+                    const evalRes = evaluateMeld(existingMeld.tiles);
+                    if (evalRes.valid && evalRes.type === 'run' && evalRes.sortedTiles) {
+                        existingMeld.tiles = evalRes.sortedTiles;
+                    }
+                } else {
+                    gameState.tableMelds.push({ id: meldId, tiles: tilesToMove });
+                }
+
+                gameState.selectedTileIds.clear();
+                playSound('place');
+                renderAll();
+            }
+        }
+
+        /**
+         * 整理玩家手牌（依數字 777 或依顏色順子 789）
+         */
+        function sortPlayerHand(mode, silent = false) {
+            const hand = gameState.players[0].hand;
+            if (mode === 'number') {
+                // 依數字排序，同數字依顏色排序，百搭牌放最後
+                hand.sort((a, b) => {
+                    if (a.isJoker && b.isJoker) return 0;
+                    if (a.isJoker) return 1;
+                    if (b.isJoker) return -1;
+                    if (a.number !== b.number) return a.number - b.number;
+                    return COLOR_ORDER[a.color] - COLOR_ORDER[b.color];
+                });
+            } else {
+                // 依顏色排序，同顏色依數字由小到大，百搭牌放最後
+                hand.sort((a, b) => {
+                    if (a.isJoker && b.isJoker) return 0;
+                    if (a.isJoker) return 1;
+                    if (b.isJoker) return -1;
+                    if (a.color !== b.color) return COLOR_ORDER[a.color] - COLOR_ORDER[b.color];
+                    return a.number - b.number;
+                });
+            }
+            if (!silent) {
+                playSound('click');
+                renderAll();
+            }
+        }
+
+        /**
+         * ==========================================
+         * 7. 滑鼠拖放 (Drag & Drop) 處理函式
+         * ==========================================
+         */
+        function handleTileDragStart(event, tileId, sourceType, sourceMeldId = null) {
+            if (gameState.currentPlayerIndex !== 0 || gameState.isAiThinking || gameState.isGameOver) {
+                event.preventDefault();
+                return;
+            }
+            if (sourceType === 'table' && !gameState.players[0].hasBrokenIce) {
+                event.preventDefault();
+                showToast('尚未破冰前，不可拖動桌面上的牌！', 'warning');
+                return;
+            }
+            draggedTileInfo = { tileId, sourceType, sourceMeldId };
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', tileId);
+        }
+
+        function handleMeldDragOver(event, meldEl) {
+            event.preventDefault();
+            meldEl.classList.add('drag-over');
+        }
+
+        function handleMeldDragLeave(meldEl) {
+            meldEl.classList.remove('drag-over');
+        }
+
+        function handleMeldDrop(event, targetMeldId, meldEl) {
+            event.preventDefault();
+            event.stopPropagation();
+            meldEl.classList.remove('drag-over');
+            if (!draggedTileInfo) return;
+
+            const { tileId } = draggedTileInfo;
+            draggedTileInfo = null;
+
+            // 若尚未破冰，檢查是否拖入舊桌面牌組
+            if (!gameState.players[0].hasBrokenIce) {
+                const targetMeld = gameState.tableMelds.find(m => m.id === targetMeldId);
+                const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+                if (targetMeld && targetMeld.tiles.some(t => !initialHandIds.has(t.id))) {
+                    playSound('error');
+                    showToast('尚未破冰前，不可加入桌面既有的牌組！', 'warning');
+                    return;
+                }
+            }
+
+            // 如果該牌在多選清單中，則把所有選取的牌一起拖入；否則只移動該單張牌
+            const idsToMove = gameState.selectedTileIds.has(tileId)
+                ? new Set(gameState.selectedTileIds)
+                : new Set([tileId]);
+
+            const tiles = extractTilesByIds(idsToMove);
+            let targetMeld = gameState.tableMelds.find(m => m.id === targetMeldId);
+            if (targetMeld) {
+                targetMeld.tiles.push(...tiles);
+                const evalRes = evaluateMeld(targetMeld.tiles);
+                if (evalRes.valid && evalRes.type === 'run' && evalRes.sortedTiles) {
+                    targetMeld.tiles = evalRes.sortedTiles;
+                }
+            } else {
+                gameState.tableMelds.push({ id: targetMeldId, tiles });
+            }
+
+            gameState.selectedTileIds.clear();
+            playSound('place');
+            renderAll();
+        }
+
+        function handleNewZoneDragOver(event) {
+            event.preventDefault();
+            document.getElementById('new-meld-zone').classList.add('drag-over');
+        }
+
+        function handleNewZoneDragLeave(event) {
+            document.getElementById('new-meld-zone').classList.remove('drag-over');
+        }
+
+        function handleNewZoneDrop(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getElementById('new-meld-zone').classList.remove('drag-over');
+            if (!draggedTileInfo) return;
+
+            const { tileId } = draggedTileInfo;
+            draggedTileInfo = null;
+
+            const idsToMove = gameState.selectedTileIds.has(tileId)
+                ? new Set(gameState.selectedTileIds)
+                : new Set([tileId]);
+
+            const tiles = extractTilesByIds(idsToMove);
+            if (tiles.length > 0) {
+                gameState.tableMelds.push({
+                    id: `meld_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                    tiles
+                });
+                gameState.selectedTileIds.clear();
+                playSound('place');
+                renderAll();
+            }
+        }
+
+        function handleTableDragOver(event) {
+            event.preventDefault();
+        }
+
+        function handleTableDrop(event) {
+            // 若直接拖放到桌面空白區域，也視同建立新牌組
+            handleNewZoneDrop(event);
+        }
+
+        function handleRackDragOver(event) {
+            event.preventDefault();
+        }
+
+        function handleRackDrop(event) {
+            event.preventDefault();
+            if (!draggedTileInfo) return;
+            const { tileId } = draggedTileInfo;
+            draggedTileInfo = null;
+
+            // 只允許將「本回合從手牌打出去的牌」拖回手牌牌架
+            const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+            if (!initialHandIds.has(tileId)) {
+                playSound('error');
+                showToast('原本就在桌面上的牌不可收回手牌中！', 'error');
+                return;
+            }
+
+            const tiles = extractTilesByIds(new Set([tileId]));
+            gameState.players[0].hand.push(...tiles);
+            gameState.selectedTileIds.delete(tileId);
+            playSound('click');
+            renderAll();
+        }
+
+        /**
+         * ==========================================
+         * 8. UI 渲染引擎 (桌面、手牌、對手列、按鈕狀態)
+         * ==========================================
+         */
+        function getTileDisplayName(tile) {
+            return tile.isJoker ? '百搭牌 (Joker)' : `${COLOR_NAMES[tile.color]}${tile.number}`;
+        }
+
+        /**
+         * 建立單張拉密牌的 DOM HTML 字串
+         */
+        function createTileHtml(tile, sourceType, sourceMeldId = null) {
+            const isSelected = gameState.selectedTileIds.has(tile.id);
+            const isAiNew = gameState.aiHighlightedIds.has(tile.id);
+
+            // 標記本回合剛從玩家手牌打上桌的牌（方便玩家辨識）
+            let isNewlyFromHand = false;
+            if (sourceType === 'table' && gameState.turnSnapshot) {
+                const initialHandIds = new Set(gameState.turnSnapshot.hand.map(t => t.id));
+                isNewlyFromHand = initialHandIds.has(tile.id);
+            }
+
+            const classes = [
+                'rummi-tile',
+                'w-10 h-14 sm:w-12 sm:h-16',
+                isSelected ? 'selected' : '',
+                isAiNew ? 'ai-new-tile' : '',
+                isNewlyFromHand ? 'from-hand-badge' : ''
+            ].filter(Boolean).join(' ');
+
+            let innerContent = '';
+            if (tile.isJoker) {
+                // 百搭牌專屬笑臉設計
+                innerContent = `
+                    <div class="tile-pit">
+                        <span class="text-xl sm:text-2xl leading-none" title="百搭牌 (Joker)">🤡</span>
+                    </div>
+                    <span class="text-[8px] sm:text-[9px] font-black tracking-tighter text-purple-700 mt-0.5">JOKER</span>
+                `;
+            } else {
+                const colorClass = `tile-${tile.color}`;
+                innerContent = `
+                    <div class="tile-pit">
+                        <span class="text-lg sm:text-2xl font-bold leading-none ${colorClass}">${tile.number}</span>
+                    </div>
+                    <span class="w-1.5 h-1.5 rounded-full mt-1 ${
+                        tile.color === 'red' ? 'bg-red-600' :
+                        tile.color === 'blue' ? 'bg-blue-700' :
+                        tile.color === 'orange' ? 'bg-amber-600' : 'bg-slate-800'
+                    }"></span>
+                `;
+            }
+
+            return `
+                <div class="${classes}"
+                     draggable="true"
+                     ondragstart="handleTileDragStart(event, '${tile.id}', '${sourceType}', ${sourceMeldId ? `'${sourceMeldId}'` : 'null'})"
+                     onclick="event.stopPropagation(); toggleSelectTile('${tile.id}', '${sourceType}')"
+                     title="${getTileDisplayName(tile)}">
+                    ${innerContent}
+                </div>
+            `;
+        }
+
+        function updateStatusBanner(text, isPlayerTurn) {
+            document.getElementById('status-message').textContent = text;
+            const dot = document.getElementById('turn-indicator-dot');
+            dot.className = isPlayerTurn
+                ? 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0'
+                : 'w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping shrink-0';
+        }
+
+        function renderAll() {
+            // 1. 更新牌庫數量
+            document.getElementById('deck-count').textContent = gameState.deck.length;
+
+            // 2. 更新對手資訊列
+            const opponentsBar = document.getElementById('opponents-bar');
+            opponentsBar.innerHTML = gameState.players.slice(1).map(ai => {
+                const isTurn = gameState.currentPlayerIndex === ai.id;
+                const borderClass = isTurn
+                    ? 'border-sky-400 bg-sky-950/90 shadow-lg shadow-sky-500/20'
+                    : 'border-white/15 bg-black/35';
+                const iceText = ai.hasBrokenIce
+                    ? '<span class="text-emerald-400">🔥已破冰</span>'
+                    : '<span class="text-slate-400">❄️未破冰</span>';
+
+                return `
+                    <div class="px-2.5 py-1 rounded-xl border ${borderClass} flex items-center gap-2 shrink-0 transition-all">
+                        <div class="text-xs">
+                            <div class="font-bold text-white flex items-center gap-1">
+                                <span>${ai.name}</span>
+                                ${isTurn ? '<span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>' : ''}
+                            </div>
+                            <div class="text-[10px] flex items-center gap-1.5">
+                                ${iceText}
+                            </div>
+                        </div>
+                        <div class="bg-slate-800 border border-white/10 px-2 py-0.5 rounded-lg text-center">
+                            <div class="text-xs sm:text-sm font-black text-amber-300 leading-none">${ai.hand.length}</div>
+                            <div class="text-[9px] text-slate-400">張</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 3. 更新桌面牌組區
+            const meldsContainer = document.getElementById('table-melds-container');
+            const emptyHint = document.getElementById('empty-table-hint');
+
+            if (gameState.tableMelds.length === 0) {
+                emptyHint.classList.remove('hidden');
+                meldsContainer.innerHTML = '';
+            } else {
+                emptyHint.classList.add('hidden');
+                meldsContainer.innerHTML = gameState.tableMelds.map(meld => {
+                    const evalRes = evaluateMeld(meld.tiles);
+                    const validClass = evalRes.valid ? 'valid-meld' : 'invalid-meld';
+                    const tilesHtml = meld.tiles.map(t => createTileHtml(t, 'table', meld.id)).join('');
+                    const scoreBadge = evalRes.valid
+                        ? `<span class="text-[10px] font-bold text-emerald-300/80 ml-1">${evalRes.score}分</span>`
+                        : `<span class="text-[10px] font-bold text-rose-300 ml-1" title="${evalRes.reason}">⚠️無效</span>`;
+
+                    return `
+                        <div class="meld-box ${validClass} cursor-pointer"
+                             onclick="handleMeldClick('${meld.id}', event)"
+                             ondragover="handleMeldDragOver(event, this)"
+                             ondragleave="handleMeldDragLeave(this)"
+                             ondrop="handleMeldDrop(event, '${meld.id}', this)"
+                             title="${evalRes.valid ? `合法${evalRes.type === 'group' ? '群組' : '順子'} (${evalRes.score}分) - 點擊可將已選取的牌加入此組` : evalRes.reason}">
+                            ${tilesHtml}
+                            ${scoreBadge}
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 4. 更新真人玩家狀態與手牌區
+            const player = gameState.players[0];
+            if (player) {
+                document.getElementById('player-hand-count').textContent = player.hand.length;
+                const iceBadge = document.getElementById('player-ice-badge');
+                if (player.hasBrokenIce) {
+                    iceBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40 flex items-center gap-1';
+                    iceBadge.innerHTML = '<span>🔥 已破冰 (可自由重組桌面)</span>';
+                } else {
+                    iceBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-rose-950/90 text-rose-300 border border-rose-500/40 flex items-center gap-1';
+                    iceBadge.innerHTML = '<span>❄️ 尚未破冰 (需 ≥ 30 分)</span>';
+                }
+
+                const handContainer = document.getElementById('player-hand-container');
+                handContainer.innerHTML = player.hand.map(t => createTileHtml(t, 'hand')).join('');
+            }
+
+            // 5. 更新操作按鈕狀態與即時分數預覽
+            const isPlayerTurn = gameState.currentPlayerIndex === 0 && !gameState.isAiThinking && !gameState.isGameOver;
+            const selectedCount = gameState.selectedTileIds.size;
+            const turnInfo = calculateCurrentTurnPlayedInfo();
+
+            document.getElementById('selected-count').textContent = selectedCount;
+            document.getElementById('btn-play-selected').disabled = !isPlayerTurn || selectedCount === 0;
+
+            const hasTableChanged = gameState.turnSnapshot &&
+                JSON.stringify(gameState.tableMelds) !== JSON.stringify(gameState.turnSnapshot.tableMelds);
+
+            document.getElementById('btn-reset-turn').disabled = !isPlayerTurn || !hasTableChanged;
+            document.getElementById('btn-draw-tile').disabled = !isPlayerTurn;
+            document.getElementById('btn-end-turn').disabled = !isPlayerTurn || turnInfo.playedCount === 0;
+
+            // 顯示本回合打出點數預覽（特別對破冰很有幫助）
+            const previewEl = document.getElementById('turn-points-preview');
+            if (isPlayerTurn && turnInfo.playedCount > 0) {
+                previewEl.classList.remove('hidden');
+                document.getElementById('current-meld-score').textContent = turnInfo.score;
+            } else {
+                previewEl.classList.add('hidden');
+            }
+        }
+
+        // 頁面載入完成後預設開啟人數選擇設定視窗
+        window.onload = function () {
+            selectAiCount(2);
+            openSetupModal();
+        };
+    </script>
+</body>
+</html>
